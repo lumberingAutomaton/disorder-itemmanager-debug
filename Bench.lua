@@ -64,6 +64,9 @@ ns.Sort.Watch(function(event, info)
 		return
 	end
 	Bench.Refresh()
+	if info.kind == "scramble" and info.message then
+		D.Print(info.message) -- the Item Manager says nothing in chat; the bench does, for its own scrambles
+	end
 	if info.moves == 0 then
 		return
 	end
@@ -228,10 +231,10 @@ local function RunTooltip(run)
 		run.moves, run.rounds, run.seconds))
 	GameTooltip_AddNormalLine(GameTooltip, "Swap lanes: " .. RunLanes(run))
 	if run.dropPct then
-		GameTooltip_AddNormalLine(GameTooltip, ("Worst second: -%.0f%% (%.0f fps, normally %.0f)"):format(
-			run.dropPct, run.worstSecondFps, run.beforeFps))
+		GameTooltip_AddNormalLine(GameTooltip, ("Worst second: %.0f fps against %.0f normally, down %.0f%%"):format(
+			run.worstSecondFps, run.beforeFps, run.dropPct))
 		GameTooltip_AddNormalLine(GameTooltip, ("Hitches: %.1f per second"):format(run.hitchRate))
-		GameTooltip_AddNormalLine(GameTooltip, ("Worst frame: %.0fms (normally %.0fms)"):format(
+		GameTooltip_AddNormalLine(GameTooltip, ("Worst frame: %.0f ms against %.0f ms normally"):format(
 			run.worstMs, run.normalMs))
 	end
 	GameTooltip_AddInstructionLine(GameTooltip, "Click to copy")
@@ -351,8 +354,8 @@ end)
 local function BuildTestingPage(page)
 	page.refreshers = {}
 	local place = Flow(page)
-	place(HelpText(page, "Scramble the bags with a seed (the same seed on the same sorted bag makes the same "
-		.. "mess), close them, and let auto-sort clean up. Drift is the everyday case."), 0, 4, true)
+	place(HelpText(page, "Scramble the bags with a seed, close them, and let auto-sort clean up. The same seed on "
+		.. "the same sorted bags makes the same mess. Drift is the everyday case."), 0, 4, true)
 
 	local modeButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 	modeButton:SetSize(90, 22)
@@ -399,10 +402,12 @@ local function BuildTestingPage(page)
 		seedBox:ClearFocus()
 		local seed = tonumber(seedBox:GetText()) or 42
 		D.DB().benchSeed = seed
-		ns.Sort.Scramble(ScrambleTargets(D.DB().benchMode or "Drift", seed))
+		if not ns.Sort.Scramble(ScrambleTargets(D.DB().benchMode or "Drift", seed)) then
+			D.Print("a sort is already running.")
+		end
 	end)
 
-	CheckRow(page, place, GAP_GROUP, "Status text in the bag (last sort's cost)",
+	CheckRow(page, place, GAP_GROUP, "Last sort's cost in the bag",
 		function() return D.DB().benchStatusText ~= false end,
 		function(on) D.DB().benchStatusText = on Bench.Refresh() end)
 

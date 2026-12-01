@@ -12,7 +12,6 @@ local ns = DisorderItemManager -- the Item Manager's namespace
 D.ns = ns
 local Settings = ns.Settings
 local UI = Settings.UI
-local L = ns.L
 local Flow, Text, HelpText, NewBox, CheckRow = UI.Flow, UI.Text, UI.HelpText, UI.NewBox, UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X
 
@@ -151,7 +150,7 @@ local function Status()
 	Print(("auto-sort: sort %s. Blocked by: %s."):format(ns.AutoSort.IsPending() and "pending" or "not pending",
 		#blocked > 0 and table.concat(blocked, ", ") or "nothing"))
 	Print(("last sort: %d moves, %d rounds, %d frames. Total %.1fms = planning %.1fms + swaps %.1fms"
-		.. " (slowest swap %.1fms)."):format(
+		.. "; slowest swap %.1f ms."):format(
 		S.lastMoves or 0, S.lastRounds or 0, S.lastFrames or 0, S.lastCpuMs or 0,
 		(S.lastCpuMs or 0) - (S.lastSendMs or 0), S.lastSendMs or 0, S.lastMaxSwapMs or 0))
 end
@@ -165,9 +164,11 @@ local function Scan()
 	for _, s in ipairs(slots) do
 		local item = s.item
 		if item then
-			item.place, item.placeFrom = ns.Rules.Resolve(item)
+			item.place = ns.Rules.Resolve(item)
+			local levels, winner = ns.Rules.Explain(item)
+			item.placeFrom = levels[winner].label
 			rows[#rows + 1] = item
-			print(("  %d/%d %s x%d | %s(%d) > %s(%d) | q%s%s%s | place %s from %s"):format(
+			print(("  %d/%d %s x%d | %s #%d > %s #%d | q%s%s%s | place %s from %s"):format(
 				item.bag, item.slot, item.link, item.count,
 				item.className or "?", item.classID, item.subclassName or "?", item.subclassID,
 				tostring(item.quality), item.isQuestItem and " QUEST" or "", item.isBound and " bound" or "",
@@ -269,8 +270,8 @@ local function BuildToolsPage(page)
 		D.Trace("one swap per frame", on and "on" or "off")
 	end, "Each swap goes out in a frame of its own, so no frame carries several swaps' work. The lanes still let "
 		.. "several wait for the game at once.")
-	page.clearTrace = Tool("Clear sort trace", "Empties the sort trace (every step of every sort, kept for reading "
-		.. "after a /reload).", function()
+	page.clearTrace = Tool("Clear sort trace", "Empties the sort trace: every step of every sort, kept for reading "
+		.. "after a /reload.", function()
 		D.DB().sortTrace = nil
 		Print("sort trace cleared.")
 	end, GAP_GROUP)
@@ -288,22 +289,22 @@ local function BuildFilesPage(page)
 	local place = Flow(page)
 	local version = place(Text(page, "GameFontHighlight"), 0, 4, true)
 	local summary = place(Text(page, "GameFontNormal"), GAP_GROUP, 4, true)
-	place(HelpText(page, "Each file marks itself as it loads. A missing one usually means the game needs a full "
-		.. "restart: a /reload may not pick up a file that's new to the addon."), GAP_HELP, 4, true)
+	place(HelpText(page, "Each file marks itself as it loads. A missing file means the install is incomplete."),
+		GAP_HELP, 4, true)
 	local lines = {}
 	for i, file in ipairs(ns.FILES) do
 		lines[i] = place(Text(page, "GameFontHighlight"), i == 1 and GAP_GROUP or 4, 12)
 		lines[i].file = file
 	end
 	page.refreshers[#page.refreshers + 1] = function()
-		version:SetText(("%s %s (the version in the .toc)"):format(L("AddonName"), AddonVersion()))
+		version:SetText("Version in the .toc: " .. AddonVersion())
 		local missing = #ns.MissingFiles()
 		summary:SetText(missing == 0 and ("|cff66ff66All %d files loaded.|r"):format(#ns.FILES)
 			or ("|cffff6666%d of %d files missing.|r"):format(missing, #ns.FILES))
 		for _, line in ipairs(lines) do
 			local ok = ns.loadedFiles[line.file]
 			line:SetText(("%s   %s"):format(line.file, ok and "|cff66ff66loaded|r"
-				or "|cffff6666missing (restart the game)|r"))
+				or "|cffff6666missing|r"))
 		end
 	end
 end

@@ -34,7 +34,7 @@ window.
   item's class, subclass, quality, flags and place in chat, saved for `dev/sim.lua` after a `/reload`),
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`.
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
-  loaded or missing. A missing file usually means the game needs a full restart.
+  loaded or missing. A missing file means the install is incomplete.
 - **Red overlay on locked items:** any bag item the game has locked gets a red overlay over its whole slot as
   soon as the game reports it, and loses it when it unlocks. A normal move flashes red for a moment; an item that stays red is
   stuck (a move the game never answered; switching to another character and back frees it).

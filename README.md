@@ -25,7 +25,7 @@ window.
   sorted bag makes the same mess), then let auto-sort clean up. An optional status line under the bag's
   search box shows what the last sort cost (hover for details), and the section lists recent sorts.
 - **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10, for each kind of sort:
-  auto-sort with the bags closed, auto-sort when the bags open mid-sort, Ordering edits, and the sort button.
+  auto-sort with the bags closed, and at full speed: auto-sort when the bags open mid-sort, and scrambles.
   Players get 6, with one swap sent per frame. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
   swaps' work, while the lanes still let several wait. For finding what the game takes; read the results with
   `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager_Debug.lua> [sorts]` (in this repo): every sort in order, then a

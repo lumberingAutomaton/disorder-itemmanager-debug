@@ -91,6 +91,29 @@ D.Trace = ns.SortTrace
 -- when it unlocks. A normal move flashes red for a moment; an item that stays red is stuck.
 local hookedBags = {}
 
+-- Every bag window: the combined backpack, the numbered ones, and anything else in Blizzard's own list
+-- (the reagent bag's window among them), without duplicates. (Moved here from the Item Manager's Overlays.lua when the
+-- redesign removed it; this overlay goes in step 3, when Your Bags shows locked items.)
+local function ContainerFrames()
+	local list, seen = {}, {}
+	local function Add(f)
+		if f and not seen[f] then
+			seen[f] = true
+			list[#list + 1] = f
+		end
+	end
+	Add(ContainerFrameCombinedBags)
+	for i = 1, NUM_CONTAINER_FRAMES or 13 do
+		Add(_G["ContainerFrame" .. i])
+	end
+	if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
+		for _, f in ipairs(ContainerFrameContainer.ContainerFrames) do
+			Add(f)
+		end
+	end
+	return list
+end
+
 local function LockMark(button)
 	local m = button.DisorderLockMark
 	if m then
@@ -107,7 +130,7 @@ local function LockMark(button)
 end
 
 function D.RefreshLockMarks()
-	for _, f in ipairs(ns.Overlays.ContainerFrames()) do
+	for _, f in ipairs(ContainerFrames()) do
 		if f.EnumerateValidItems then
 			if not hookedBags[f] and f.UpdateItems then
 				hooksecurefunc(f, "UpdateItems", D.RefreshLockMarks) -- bag windows rebuild their buttons
@@ -195,8 +218,7 @@ local function MuteTest()
 end
 
 -- The names Debug > Tools gives the kinds of sort that have their own swap lanes (Sort.LANE_KINDS).
-local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort",
-	edit = "Ordering edits", button = "Sort button" }
+local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort" }
 
 -- A kind's test lanes; the players' number clears it.
 local function SetTestLanes(kind, n)

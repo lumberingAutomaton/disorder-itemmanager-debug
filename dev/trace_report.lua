@@ -198,8 +198,8 @@ for _, k in ipairs(order) do
 end
 print("answer ms, worst ms and drop %: medians. most/frm: the most swaps sent in one frame; ~ marks a guess from")
 print("moves sharing a timestamp, for traces from before 2026-11-28.")
-print("Kinds: auto = auto-sort, bags closed; hurry = auto-sort finishing, bags open; edit = Ordering edits;")
-print("button = the sort button or a scramble. 1/frame = one swap sent per frame.")
+print("Kinds: auto = auto-sort, bags closed; hurry = auto-sort finishing, bags open, or a scramble;")
+print("edit, button = Ordering edits and the sort button, in traces from before the redesign. 1/frame = one swap sent per frame.")
 print("stuck: +? where part of the trace is from before 2026-11-28.")
 print("drops: swaps not seen landing within 2 s. Since 2026-11-28 the trace says which were stuck (slots still")
 print("locked: the red that stays, until a restart) and which went through but not as expected (unmatched).")

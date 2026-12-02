@@ -1,7 +1,7 @@
 # Disorder - Item Manager Debug
 
-Developer tools for Disorder - Item Manager, which lives beside this repo in `../disorder-itemmanager`. Read that
-repo's `CLAUDE.md` and `docs/NOTES.md` first: the working rules, checks and docs are there, and this addon follows the
+Developer tools for Disorder - Item Manager, which lives beside this repo in `../disorder-itemmanager`. Start
+from that repo's `CLAUDE.md`: its docs, working rules and checks cover this addon too. This addon follows the
 Item Manager's internals (through the `DisorderItemManager` global), so the two change together.
 
 - What's here and how it works: `README.md`.

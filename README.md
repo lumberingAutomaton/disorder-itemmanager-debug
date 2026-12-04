@@ -13,7 +13,7 @@ any of it, and none of it runs. It works on the Item Manager from outside, throu
 (the Item Manager's namespace), so it follows the Item Manager's internals: keep the two repos in step. What it
 records (the sort trace, recent sorts, the bag scan, its own settings) is kept in its own save,
 `SavedVariables/Disorder_ItemManager_Debug.lua`, so a player's save never holds any of it. Its files:
-`Debug.lua` (the saved data, the trace, the test lanes, the red overlay, Tools and Files) and `Bench.lua` (frame
+`Debug.lua` (the saved data, the trace, the test lanes, Tools and Files) and `Bench.lua` (frame
 timing, recent sorts, scrambles, the status line, Testing; it adds the Debug group).
 
 **Checks.** The Item Manager's checks (`dev/` there) cover this addon too when this repo sits beside it: the globals
@@ -35,6 +35,3 @@ window.
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`.
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
   loaded or missing. A missing file means the install is incomplete.
-- **Red overlay on locked items:** any bag item the game has locked gets a red overlay over its whole slot as
-  soon as the game reports it, and loses it when it unlocks. A normal move flashes red for a moment; an item that stays red is
-  stuck (a move the game never answered; switching to another character and back frees it).

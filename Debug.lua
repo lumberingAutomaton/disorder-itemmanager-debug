@@ -22,7 +22,7 @@ D.Print = Print
 
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
--- benchStatusText, swapLanes ({ kind = n }), onePerFrame. Until 2026-11-29 these lived in the Item Manager's own
+-- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results). Until 2026-11-29 these lived in the Item Manager's own
 -- save; the first load moves them over (a debug-only step: players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
 	"onePerFrame" }
@@ -138,6 +138,135 @@ local function MuteTest()
 	end)
 end
 
+-- Tooltip probe (2026-12-04, for Custom rules: docs/TODO.md): can Forever read an item's tooltip by item ID, how, how
+-- fast, and what do its tooltips say. Two ways, each timed: C_TooltipInfo.GetItemByID (the modern one, if Forever has
+-- it), and a hidden tooltip read line by line (the old way). Every item ID in the bags, once; again 2 seconds later,
+-- when items that hadn't loaded may have arrived. Saved to DisorderItemManagerDebugDB.tooltipProbe for reading
+-- after a /reload.
+local probeTip
+local function ProbeTip()
+	if not probeTip then
+		probeTip = CreateFrame("GameTooltip", "DisorderItemManagerProbeTip", nil, "GameTooltipTemplate")
+	end
+	probeTip:SetOwner(UIParent, "ANCHOR_NONE")
+	return probeTip
+end
+
+-- One line as text: "left" or "left || right".
+local function Line(left, right)
+	if right and right ~= "" then
+		return (left or "") .. " || " .. right
+	end
+	return left or ""
+end
+
+-- C_TooltipInfo: the lines, or nil and why not.
+local function ReadInfo(itemID)
+	if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then
+		return nil, "no C_TooltipInfo.GetItemByID"
+	end
+	local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
+	if not ok then
+		return nil, "error: " .. tostring(data)
+	end
+	if not data or not data.lines then
+		return nil, "no data"
+	end
+	local lines = {}
+	for _, l in ipairs(data.lines) do
+		local left, right = l.leftText, l.rightText
+		if left == nil and l.args then -- older builds: the text is in args, by field name
+			for _, a in ipairs(l.args) do
+				if a.field == "leftText" then left = a.stringVal end
+				if a.field == "rightText" then right = a.stringVal end
+			end
+		end
+		lines[#lines + 1] = Line(left, right)
+	end
+	return lines
+end
+
+-- The hidden tooltip: the lines, or nil and why not.
+local function ReadTip(itemID)
+	local tip = ProbeTip()
+	tip:ClearLines()
+	local ok, err = pcall(function()
+		if tip.SetItemByID then
+			tip:SetItemByID(itemID)
+		else
+			tip:SetHyperlink("item:" .. itemID)
+		end
+	end)
+	if not ok then
+		return nil, "error: " .. tostring(err)
+	end
+	local lines = {}
+	for i = 1, tip:NumLines() do
+		local l, r = _G["DisorderItemManagerProbeTipTextLeft" .. i], _G["DisorderItemManagerProbeTipTextRight" .. i]
+		lines[#lines + 1] = Line(l and l:GetText(), r and r:IsShown() and r:GetText() or nil)
+	end
+	tip:Hide()
+	return lines
+end
+
+-- One pass over the item IDs: each way's lines (first pass only), time per item, total and slowest, and how many
+-- came back without the item's data (no lines, or only a name).
+local function ProbePass(ids, keepLines)
+	local pass = { info = { totalMs = 0, maxMs = 0, empty = 0 }, tip = { totalMs = 0, maxMs = 0, empty = 0 },
+		uncached = 0, items = {} }
+	for _, id in ipairs(ids) do
+		local row = { id = id, cached = C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(id) or nil }
+		if row.cached == false then
+			pass.uncached = pass.uncached + 1
+		end
+		for _, way in ipairs({ { "info", ReadInfo }, { "tip", ReadTip } }) do
+			local key, read = way[1], way[2]
+			local t0 = debugprofilestop()
+			local lines, why = read(id)
+			local ms = debugprofilestop() - t0
+			local w = pass[key]
+			w.totalMs, w.maxMs = w.totalMs + ms, math.max(w.maxMs, ms)
+			if not lines or #lines <= 1 then
+				w.empty = w.empty + 1
+			end
+			w.why = w.why or why
+			row[key .. "Ms"] = ms
+			if keepLines then
+				row[key] = lines or why
+			end
+		end
+		pass.items[#pass.items + 1] = row
+	end
+	return pass
+end
+
+local function TooltipProbe()
+	local ids, seen, names = {}, {}, {}
+	for _, s in ipairs(ns.Bags.Read()) do
+		if s.item and not seen[s.item.itemID] then
+			seen[s.item.itemID] = true
+			ids[#ids + 1] = s.item.itemID
+			names[s.item.itemID] = s.item.name
+		end
+	end
+	local build, _, _, toc = GetBuildInfo()
+	local probe = { time = date("%Y-%m-%d %H:%M:%S"), build = build, toc = toc,
+		hasTooltipInfo = C_TooltipInfo ~= nil and C_TooltipInfo.GetItemByID ~= nil,
+		hasSetItemByID = ProbeTip().SetItemByID ~= nil, count = #ids }
+	probe.first = ProbePass(ids, true)
+	for _, row in ipairs(probe.first.items) do
+		row.name = names[row.id]
+	end
+	D.DB().tooltipProbe = probe
+	Print(("tooltip probe: %d items; C_TooltipInfo %s; a second pass in 2s."):format(#ids,
+		probe.hasTooltipInfo and "yes" or "no"))
+	C_Timer.After(2, function()
+		probe.second = ProbePass(ids, false)
+		Print("tooltip probe done. /reload to write it to disk.")
+	end)
+end
+D.TooltipProbe = TooltipProbe
+
 -- The names Debug > Tools gives the kinds of sort that have their own swap lanes (Sort.LANE_KINDS).
 local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort" }
 
@@ -171,6 +300,8 @@ local function BuildToolsPage(page)
 	page.mute = Tool("Mute test", "Mutes the item pick-up and put-down sounds for 15 seconds, to check muting works.",
 		MuteTest, GAP_GROUP)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
+	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
+		.. "after a /reload.", TooltipProbe, GAP_GROUP)
 	-- Swap lanes (user, 2026-11-27 / 28): how many of our swaps may wait for the game at once, for each kind of sort,
 	-- and whether each swap goes out in a frame of its own. For finding what the game takes; watch for red that stays.
 	place(Text(page, "GameFontNormal", "Swap lanes"), GAP_GROUP, 4)

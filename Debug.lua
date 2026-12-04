@@ -140,9 +140,10 @@ end
 
 -- Tooltip probe (2026-12-04, for Custom rules: docs/TODO.md): can Forever read an item's tooltip by item ID, how, how
 -- fast, and what do its tooltips say. Two ways, each timed: C_TooltipInfo.GetItemByID (the modern one, if Forever has
--- it), and a hidden tooltip read line by line (the old way). Every item ID in the bags, once; again 2 seconds later,
--- when items that hadn't loaded may have arrived. Saved to DisorderItemManagerDebugDB.tooltipProbe for reading
--- after a /reload.
+-- it), and a hidden tooltip read line by line (the old way). Every item ID in the bags, once; again 2 and 10 seconds
+-- later. The first run found "Use:" lines missing on items whose tooltip shows one on hover (the spell's text loads
+-- after the item's), so the probe also asks for those spells' data and logs what the game sends back. Saved to
+-- DisorderItemManagerDebugDB.tooltipProbe for reading after a /reload.
 local probeTip
 local function ProbeTip()
 	if not probeTip then
@@ -209,11 +210,41 @@ local function ReadTip(itemID)
 	return lines
 end
 
--- One pass over the item IDs: each way's lines (first pass only), time per item, total and slowest, and how many
--- came back without the item's data (no lines, or only a name).
-local function ProbePass(ids, keepLines)
+-- The item's use spell: its name and ID, or nil. Classic has GetItemSpell; newer builds C_Item.GetItemSpell.
+local function ItemSpell(itemID)
+	local get = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+	if get then
+		return get(itemID)
+	end
+end
+
+-- A spell's description, or nil: C_Spell.GetSpellDescription on newer builds, GetSpellDescription on Classic.
+local function SpellDescription(spellID)
+	local get = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+	if get then
+		return get(spellID)
+	end
+end
+
+local function HasUseLine(lines)
+	if type(lines) ~= "table" then
+		return false
+	end
+	for _, l in ipairs(lines) do
+		if l:find("^Use:") then
+			return true
+		end
+	end
+	return false
+end
+
+-- One pass over the item IDs: each way's lines (the hidden tooltip's on the first pass only: it carries other addons'
+-- lines, so it's out), time per item, total and slowest, and how many came back without the item's data (no lines, or
+-- only a name). Items with a use spell also get the spell, whether its data is cached, its description, and whether
+-- C_TooltipInfo's lines have the "Use:" line yet; noUse counts those without.
+local function ProbePass(ids, keepTip)
 	local pass = { info = { totalMs = 0, maxMs = 0, empty = 0 }, tip = { totalMs = 0, maxMs = 0, empty = 0 },
-		uncached = 0, items = {} }
+		uncached = 0, noUse = 0, items = {} }
 	for _, id in ipairs(ids) do
 		local row = { id = id, cached = C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(id) or nil }
 		if row.cached == false then
@@ -231,13 +262,40 @@ local function ProbePass(ids, keepLines)
 			end
 			w.why = w.why or why
 			row[key .. "Ms"] = ms
-			if keepLines then
+			if key == "info" or keepTip then
 				row[key] = lines or why
+			end
+		end
+		row.spell, row.spellID = ItemSpell(id)
+		if row.spellID then
+			if C_Spell and C_Spell.IsSpellDataCached then
+				row.spellCached = C_Spell.IsSpellDataCached(row.spellID)
+			end
+			row.spellText = SpellDescription(row.spellID)
+			row.hasUse = HasUseLine(row.info)
+			if not row.hasUse then
+				pass.noUse = pass.noUse + 1
 			end
 		end
 		pass.items[#pass.items + 1] = row
 	end
 	return pass
+end
+
+-- While the probe runs: the game's answers to data requests, with the time since the probe started.
+local probeEvents
+local function WatchLoads(probe, t0)
+	probeEvents = probeEvents or CreateFrame("Frame")
+	probe.events = {}
+	probeEvents:SetScript("OnEvent", function(_, event, id, ok)
+		probe.events[#probe.events + 1] = { event = event, id = id, ok = ok, atMs = debugprofilestop() - t0 }
+	end)
+	probeEvents:RegisterEvent("SPELL_DATA_LOAD_RESULT")
+	probeEvents:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+end
+
+local function StopWatching()
+	probeEvents:UnregisterAllEvents()
 end
 
 local function TooltipProbe()
@@ -252,17 +310,38 @@ local function TooltipProbe()
 	local build, _, _, toc = GetBuildInfo()
 	local probe = { time = date("%Y-%m-%d %H:%M:%S"), build = build, toc = toc,
 		hasTooltipInfo = C_TooltipInfo ~= nil and C_TooltipInfo.GetItemByID ~= nil,
-		hasSetItemByID = ProbeTip().SetItemByID ~= nil, count = #ids }
+		hasSetItemByID = ProbeTip().SetItemByID ~= nil, count = #ids,
+		hasItemSpell = (C_Item and C_Item.GetItemSpell or GetItemSpell) ~= nil,
+		hasSpellDescription = ((C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription) ~= nil,
+		hasSpellCached = C_Spell ~= nil and C_Spell.IsSpellDataCached ~= nil,
+		hasRequestSpell = C_Spell ~= nil and C_Spell.RequestLoadSpellData ~= nil }
+	local t0 = debugprofilestop()
+	WatchLoads(probe, t0)
 	probe.first = ProbePass(ids, true)
 	for _, row in ipairs(probe.first.items) do
 		row.name = names[row.id]
 	end
+	-- Ask the game for the spell data of every item whose "Use:" line is missing, and see what arrives.
+	probe.requested = {}
+	if probe.hasRequestSpell then
+		for _, row in ipairs(probe.first.items) do
+			if row.spellID and not row.hasUse then
+				C_Spell.RequestLoadSpellData(row.spellID)
+				probe.requested[#probe.requested + 1] = row.spellID
+			end
+		end
+	end
 	D.DB().tooltipProbe = probe
-	Print(("tooltip probe: %d items; C_TooltipInfo %s; a second pass in 2s."):format(#ids,
-		probe.hasTooltipInfo and "yes" or "no"))
+	Print(("tooltip probe: %d items, %d without their Use line; C_TooltipInfo %s; more passes at 2s and 10s.")
+		:format(#ids, probe.first.noUse, probe.hasTooltipInfo and "yes" or "no"))
 	C_Timer.After(2, function()
 		probe.second = ProbePass(ids, false)
-		Print("tooltip probe done. /reload to write it to disk.")
+		C_Timer.After(8, function()
+			probe.third = ProbePass(ids, false)
+			StopWatching()
+			Print(("tooltip probe done: %d, then %d, then %d without their Use line. /reload to write it to disk.")
+				:format(probe.first.noUse, probe.second.noUse, probe.third.noUse))
+		end)
 	end)
 end
 D.TooltipProbe = TooltipProbe

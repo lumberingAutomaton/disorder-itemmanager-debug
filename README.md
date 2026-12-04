@@ -33,6 +33,7 @@ window.
 - **Tools:** `Auto-sort status` (what auto-sort is waiting for, what the last sort cost), `Scan bags` (every
   item's class, subclass, quality, flags and place in chat, saved for `dev/sim.lua` after a `/reload`),
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`, `Tooltip probe` (every item's tooltip read
-  both ways, C_TooltipInfo and a hidden tooltip, timed, with the lines; in `tooltipProbe` after a /reload).
+  both ways, C_TooltipInfo and a hidden tooltip, timed, with the lines; again at 2 and 10 seconds, with each item's
+  use spell and whether its "Use:" line has loaded; in `tooltipProbe` after a /reload).
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
   loaded or missing. A missing file means the install is incomplete.

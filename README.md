@@ -21,9 +21,10 @@ check, the words check, the `.toc` check and the settings click-through, which i
 window.
 
 **The tools:**
-- **Testing:** scramble the bags with a seed (Drift, Minimal, Full or Maximal; the same seed on the same
-  sorted bag makes the same mess), then let auto-sort clean up. An optional status line under the bag's
-  search box shows what the last sort cost (hover for details), and the section lists recent sorts.
+- **Testing:** scramble the real bags with a seed (Drift, Minimal, Full or Maximal: swaps from a few to every
+  slot; the same seed on the same bags makes the same mess), then open them: the Item Manager's view should look
+  just the same. An optional status line under the bag's search box shows what the last run cost (hover for
+  details), and the section lists recent runs: merges and scrambles.
 - **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10, for each kind of sort:
   auto-sort with the bags closed, and at full speed: auto-sort when the bags open mid-sort, and scrambles.
   Players get 6, with one swap sent per frame. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
@@ -38,8 +39,5 @@ window.
 - **Bag view log** (always on): each time the Item Manager's bag view lays the Combined Backpack out, how many
   buttons, its time and what called it; a button moved by something else; every action the game blocked or forbade
   (also said in chat). In `bagViewLog` after a /reload.
-- **Full sort** (in Tools, kept across a /reload): off on the managed-slots branch, where auto-sort only merges
-  stacks and the bags are shown in order; on, auto-sort does the old full sort, to put the real bags in order after
-  a scramble.
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
   loaded or missing. A missing file means the install is incomplete.

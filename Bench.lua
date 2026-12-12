@@ -1,4 +1,4 @@
--- The test bench: what every sort cost (frame timing, recent sorts), seeded scrambles to sort again, the status line
+-- The test bench: what every sort cost (frame timing, recent sorts), seeded scrambles, the status line
 -- under the bag's search box, and the Testing section. Last file of the debug addon: it adds the Debug group.
 
 local ADDON, D = ...
@@ -100,14 +100,14 @@ local function LastRun()
 end
 
 -- Scrambles ------------------------------------------------------------------------------------
--- Seeded, so the same seed on the same sorted bag always makes the same mess, which makes before/after comparisons
--- fair:
---   Drift:   a few items leave their spot for the top of the gap, where loot lands: a hole plus an
---            arrival, the everyday case auto-sort really faces.
+-- Swaps items about in the normal bags, to check the bag view doesn't change with the real bags (user, 2026-12-11:
+-- the full sort is gone; the scramble stays for this). A list of swaps, made in order by the Item Manager
+-- (Sort.Scramble). Seeded, so the same seed on the same bags always makes the same mess:
+--   Drift:   a few items leave their spot for the first empty slot, each leaving a hole: what looting and using
+--            things up do.
 --   Minimal: swap a few items between the top and bottom thirds.
 --   Full:    shuffle every normal-bag slot.
---   Maximal: reverse the whole order, then a few top/bottom swaps (worst case for a full sort).
--- Only the normal bags are scrambled.
+--   Maximal: reverse the whole order, then a few top/bottom swaps.
 local BENCH_MODES = { "Drift", "Minimal", "Full", "Maximal" }
 Bench.BENCH_MODES = BENCH_MODES
 
@@ -123,26 +123,32 @@ local function SeededRandom(seed)
 	end
 end
 
--- The scrambled layout for the normal bags: one item signature (or nil = empty) per slot.
-local function ScrambleTargets(modeName, seed)
-	local layout = {}
+-- The scramble's swaps: { a, b } positions among the normal-bag slots, in on-screen order.
+local function ScrambleSwaps(modeName, seed)
+	local layout = {} -- what each slot holds as the swaps are made, so Drift finds the empty slots
 	for _, s in ipairs(ns.Bags.Read()) do
 		if s.zone ~= "main" then
 			break -- normal-bag slots come first
 		end
-		layout[#layout + 1] = s.item and s.item.sig or false
+		layout[#layout + 1] = s.item and true or false
 	end
 	local n = #layout
 	local roll = SeededRandom(seed)
-	local function SwapEnds(count)
-		local third = math.max(1, math.floor(n / 3))
-		for _ = 1, count do
-			local a, b = roll(third), n - roll(third) + 1
+	local swaps = {}
+	local function Swap(a, b)
+		if a ~= b then
+			swaps[#swaps + 1] = { a, b }
 			layout[a], layout[b] = layout[b], layout[a]
 		end
 	end
+	local function SwapEnds(count)
+		local third = math.max(1, math.floor(n / 3))
+		for _ = 1, count do
+			Swap(roll(third), n - roll(third) + 1)
+		end
+	end
 	if modeName == "Drift" then
-		-- Four different items move to the first empty slot (the top of the gap), each leaving a hole.
+		-- Four different items move to the first empty slot, each leaving a hole.
 		local arrived = {}
 		for _ = 1, 4 do
 			local filled, empty = {}, nil
@@ -156,30 +162,24 @@ local function ScrambleTargets(modeName, seed)
 			if not empty or #filled == 0 then
 				break
 			end
-			local from = filled[roll(#filled)]
-			layout[empty], layout[from] = layout[from], false
+			Swap(filled[roll(#filled)], empty)
 			arrived[empty] = true
 		end
 	elseif modeName == "Minimal" then
 		SwapEnds(4)
 	elseif modeName == "Full" then
 		for i = n, 2, -1 do
-			local j = roll(i)
-			layout[i], layout[j] = layout[j], layout[i]
+			Swap(i, roll(i))
 		end
 	else
 		for i = 1, math.floor(n / 2) do
-			layout[i], layout[n - i + 1] = layout[n - i + 1], layout[i]
+			Swap(i, n - i + 1)
 		end
 		SwapEnds(4)
 	end
-	local targets = {}
-	for i = 1, n do
-		targets[i] = layout[i] or nil
-	end
-	return targets, n -- n travels separately: empty slots are nil, and # stops at a gap
+	return swaps
 end
-Bench.ScrambleTargets = ScrambleTargets
+Bench.ScrambleSwaps = ScrambleSwaps
 
 -- How a run reads ------------------------------------------------------------------------------
 
@@ -353,9 +353,8 @@ end)
 local function BuildTestingPage(page)
 	page.refreshers = {}
 	local place = Flow(page)
-	place(HelpText(page, "Scramble the bags with a seed. The bag still shows them in order; to sort the real bags "
-		.. "again, turn Full sort on in Tools, then close this window and the bags. The same seed on the same sorted "
-		.. "bags makes the same mess. Drift is the everyday case."), 0, 4, true)
+	place(HelpText(page, "Scramble the real bags with a seed, then open them: they should look just the same as "
+		.. "before. The same seed on the same bags makes the same mess. Drift is the everyday case."), 0, 4, true)
 
 	local modeButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 	modeButton:SetSize(90, 22)
@@ -402,8 +401,8 @@ local function BuildTestingPage(page)
 		seedBox:ClearFocus()
 		local seed = tonumber(seedBox:GetText()) or 42
 		D.DB().benchSeed = seed
-		if not ns.Sort.Scramble(ScrambleTargets(D.DB().benchMode or "Drift", seed)) then
-			D.Print("a sort is already running.")
+		if not ns.Sort.Scramble(ScrambleSwaps(D.DB().benchMode or "Drift", seed)) then
+			D.Print("a merge or scramble is already running.")
 		end
 	end)
 

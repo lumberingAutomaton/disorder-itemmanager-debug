@@ -23,8 +23,7 @@ D.Print = Print
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
 -- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results), bagViewLog
--- (BagViewLog.lua), fullSort (Tools' Full sort switch). autoSort, slotProbe and pauseAutoSort, from earlier switches,
--- are cleared at load.
+-- (BagViewLog.lua). autoSort, slotProbe, pauseAutoSort and fullSort, from earlier switches, are cleared at load.
 -- Until 2026-11-29 these lived in the Item Manager's own save; the first load moves them over (a debug-only step:
 -- players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
@@ -34,12 +33,11 @@ function D.DB()
 	return DisorderItemManagerDebugDB
 end
 
--- The test lanes in effect, and whether auto-sort does the full sort: what Debug > Tools set, or the players' settings.
+-- The test lanes in effect: what Debug > Tools set, or the players' settings.
 local function ApplyTestSettings()
 	local db = D.DB()
 	ns.Sort.testLanes = type(db.swapLanes) == "table" and next(db.swapLanes) and db.swapLanes or nil
 	ns.Sort.testOnePerFrame = db.onePerFrame
-	ns.AutoSort.fullSort = db.fullSort == true
 end
 
 local loader = CreateFrame("Frame")
@@ -50,7 +48,7 @@ loader:SetScript("OnEvent", function(self, _, name)
 	end
 	DisorderItemManagerDebugDB = DisorderItemManagerDebugDB or {}
 	local db, main = DisorderItemManagerDebugDB, DisorderItemManagerDB
-	db.autoSort, db.slotProbe, db.pauseAutoSort = nil, nil, nil -- earlier switches, gone (Full sort replaced them)
+	db.autoSort, db.slotProbe, db.pauseAutoSort, db.fullSort = nil, nil, nil, nil -- earlier switches, all gone
 	if main then
 		for _, key in ipairs(MOVED) do
 			if main[key] ~= nil then
@@ -386,19 +384,6 @@ local function BuildToolsPage(page)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
 	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
 		.. "after a /reload.", TooltipProbe, GAP_GROUP)
-	-- Full sort (2026-12-11, the managed-slots branch): off for players, whose auto-sort only merges stacks, the bags
-	-- shown in order (BagView.lua); on, auto-sort does the old full sort, to clean up after a scramble.
-	page.fullSort = CheckRow(page, place, GAP_GROUP, "Full sort", function()
-		return D.DB().fullSort == true
-	end, function(on)
-		D.DB().fullSort = on or nil
-		ApplyTestSettings()
-		D.Trace("full sort", on and "on" or "off", "in Debug > Tools")
-		if on then
-			ns.AutoSort.Resume() -- a sort to put the bags in order
-		end
-	end, "Off on this branch: auto-sort only merges stacks, and the bags are shown in order. On: the old full sort, "
-		.. "to put the real bags in order, after a scramble say; kept across a /reload.")
 	-- Swap lanes (user, 2026-11-27 / 28): how many of our swaps may wait for the game at once, for each kind of sort,
 	-- and whether each swap goes out in a frame of its own. For finding what the game takes; watch for red that stays.
 	place(Text(page, "GameFontNormal", "Swap lanes"), GAP_GROUP, 4)

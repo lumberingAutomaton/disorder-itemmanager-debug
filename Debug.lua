@@ -23,7 +23,7 @@ D.Print = Print
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
 -- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results), slotProbe
--- (the Slot probe's switch, mode and log: SlotProbe.lua), pauseAutoSort (Tools' Pause auto-sort). Until 2026-11-29 these lived in the Item Manager's own
+-- (the Slot probe's switch and log: SlotProbe.lua), pauseAutoSort (Tools' Pause auto-sort). Until 2026-11-29 these lived in the Item Manager's own
 -- save; the first load moves them over (a debug-only step: players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
 	"onePerFrame" }
@@ -391,16 +391,9 @@ local function BuildToolsPage(page)
 			D.SlotProbe.SetOn(on)
 		end
 		Settings.Refresh()
-	end, "Lays the Combined Backpack's slots out again without moving any item, to try the bag that way: use, "
-		.. "drag, split, sell, mail, loot in combat. Logs each layout and anything the game blocked; saved after a "
-		.. "/reload.")
-	page.slotProbeOrder = CheckRow(page, place, GAP_HELP, "Slot probe in Disorder's order", function()
-		return D.SlotProbe ~= nil and D.SlotProbe.Mode() == "disorder"
-	end, function(on)
-		if D.SlotProbe then
-			D.SlotProbe.SetMode(on and "disorder" or "reverse")
-		end
-	end, "Each place shows the slot whose item goes there, as Items does. Off: the slots in reverse.")
+	end, "Shows the Combined Backpack's slots in Disorder's order without moving any item: by entry, then kind "
+		.. "and item, bigger stacks away from Free Space. Logs each layout and anything the game blocked; saved after "
+		.. "a /reload.")
 	page.pauseAutoSort = CheckRow(page, place, GAP_GROUP, "Pause auto-sort", function()
 		return D.DB().pauseAutoSort == true
 	end, function(on)

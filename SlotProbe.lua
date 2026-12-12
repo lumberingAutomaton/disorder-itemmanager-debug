@@ -3,15 +3,15 @@
 --
 -- While it's on, every time Blizzard lays the Combined Backpack out (UpdateItemLayout: when the bags open or the frame
 -- shows, and on a bag change, on Forever's ContainerFrame.lua), its buttons are laid out again, the items left where
--- they are. Two modes:
---   - reverse: the backpack's first slot at the bottom right instead of the top left (the first run, 2026-12-11);
---   - Disorder's order: each place shows the slot whose item goes there, as Items does (Sort.Preview), the empty
---     slots in the gaps. With auto-sort paused (Debug > Tools), the bags stay scrambled and only the view is sorted.
+-- they are, in Disorder's order: each place shows the slot whose item goes there in the view's exact order
+-- (Sort.Arrange: by entry, then class, subclass, item ID, bigger stacks away from Free Space), the empty slots in the
+-- gaps. With auto-sort paused (Debug > Tools), the bags stay scrambled and only the view is sorted. (The first runs,
+-- 2026-12-11, also had a reverse mode, the backpack's slot 1 at the bottom right; it went once the moves were proven.)
 -- Then try the bag as usual: use, drag, split, sell, mail, loot in combat.
 --
 -- What it records, in DisorderItemManagerDebugDB.slotProbe.log for reading after a /reload:
---   - each layout: how many buttons, the mode, what called it (does anything besides opening lay the bag out?), and
---     in Disorder's order the planner's and the layout's time;
+--   - each layout: how many buttons, what called it (does anything besides opening lay the bag out?), and
+--     the arranging's and the layout's time;
 --   - a button found somewhere else after a bag change (did anything move them back?);
 --   - every action the game blocked or forbade, with the addon blamed (taint), also said in chat.
 -- Off by default; the switch is kept across a /reload, and turning it on starts a fresh log.
@@ -56,11 +56,6 @@ function Probe.IsOn()
 	return D.DB() ~= nil and State().on == true
 end
 
--- "disorder" (Disorder's order) or "reverse".
-function Probe.Mode()
-	return D.DB() ~= nil and State().mode == "disorder" and "disorder" or "reverse"
-end
-
 local function Remember(items)
 	expected = {}
 	for _, b in ipairs({ items[1], items[#items] }) do
@@ -86,14 +81,14 @@ local function Reversed(list)
 	return out
 end
 
--- Disorder's order: Sort.Preview gives, for each place in the normal bags in on-screen order (top left first), the
+-- Disorder's order: Sort.Arrange gives, for each place in the normal bags in on-screen order (top left first), the
 -- item that goes there, read from its slot; that place gets the slot's button. The empty places get the empty slots'
 -- buttons, in their own order; buttons of slots Disorder doesn't sort as normal bags (a profession bag in a bag slot)
 -- come after. Returns the buttons top left first, and a note for the log.
 local function DisorderOrder(items)
 	local start = debugprofilestop()
-	local layout, n, places = D.ns.Sort.Preview()
-	local previewMs = debugprofilestop() - start
+	local layout, n, places = D.ns.Sort.Arrange()
+	local arrangeMs = debugprofilestop() - start
 	local byAddress, main = {}, {}
 	for _, b in ipairs(items) do
 		byAddress[b:GetBagID() .. ":" .. b:GetID()] = b
@@ -134,10 +129,10 @@ local function DisorderOrder(items)
 	for _, b in ipairs(others) do
 		out[#out + 1] = b
 	end
-	return out, ("in Disorder's order, %d places, %d not normal bags; planner %.1f ms"):format(n, #others, previewMs)
+	return out, ("in Disorder's order, %d places, %d not normal bags; arrange %.1f ms"):format(n, #others, arrangeMs)
 end
 
--- After Blizzard's layout: the same grid and anchor, the buttons in the probe's order. GridLayout fills from the
+-- After Blizzard's layout: the same grid and anchor, the buttons in Disorder's order. GridLayout fills from the
 -- bottom right (Direction BottomRightToTopLeft), so a list that reads top left first goes in reversed.
 local function Relayout(frame)
 	if not Probe.IsOn() then
@@ -154,18 +149,12 @@ local function Relayout(frame)
 		return
 	end
 	local start = debugprofilestop()
-	local order, note
-	if Probe.Mode() == "disorder" then
-		local ok, list, text = pcall(DisorderOrder, items)
-		if not ok then
-			Log("layout: Disorder's order failed:", list)
-			return
-		end
-		order, note = Reversed(list), text
-	else
-		table.sort(items, ByAddress)
-		order, note = items, "reversed" -- the backpack's slot 1 first, so at the bottom right
+	local ok, list, note = pcall(DisorderOrder, items)
+	if not ok then
+		Log("layout: Disorder's order failed:", list)
+		return
 	end
+	local order = Reversed(list)
 	AnchorUtil.GridLayout(order, frame:GetInitialItemAnchor(), frame:GetAnchorLayout())
 	Remember(order)
 	Log(("layout: %d buttons %s; %.1f ms in all; called from"):format(#order, note, debugprofilestop() - start),
@@ -215,12 +204,6 @@ local function LayOutNow()
 	end
 end
 
-function Probe.SetMode(mode)
-	State().mode = mode == "disorder" and "disorder" or nil
-	Log("mode:", Probe.Mode())
-	LayOutNow()
-end
-
 function Probe.SetOn(on)
 	local state = State()
 	if on then
@@ -229,10 +212,9 @@ function Probe.SetOn(on)
 		end
 		state.on, state.log = true, {}
 		local combined = GetCVarBool and GetCVarBool("combinedBags")
-		Log("probe on, mode", Probe.Mode() .. "; Combined Backpack",
-			combined == nil and "unknown" or (combined and "on" or "off"))
-		D.Print(("slot probe on: the Combined Backpack shows its slots %s. /reload to write the log to disk."):format(
-			Probe.Mode() == "disorder" and "in Disorder's order" or "in reverse"))
+		Log("probe on; Combined Backpack", combined == nil and "unknown" or (combined and "on" or "off"))
+		D.Print("slot probe on: the Combined Backpack shows its slots in Disorder's order. /reload to write the log "
+			.. "to disk.")
 	else
 		state.on = nil
 		expected = nil

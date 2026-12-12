@@ -353,8 +353,9 @@ end)
 local function BuildTestingPage(page)
 	page.refreshers = {}
 	local place = Flow(page)
-	place(HelpText(page, "Scramble the bags with a seed, close this window and the bags, and let auto-sort clean up. The same seed on "
-		.. "the same sorted bags makes the same mess. Drift is the everyday case."), 0, 4, true)
+	place(HelpText(page, "Scramble the bags with a seed. The bag still shows them in order; to sort the real bags "
+		.. "again, turn Auto-sort on in Tools, then close this window and the bags. The same seed on the same sorted "
+		.. "bags makes the same mess. Drift is the everyday case."), 0, 4, true)
 
 	local modeButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 	modeButton:SetSize(90, 22)

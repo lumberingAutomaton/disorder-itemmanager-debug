@@ -5,7 +5,7 @@
 --
 -- This file: the saved data, the sort trace, the test lanes, and the Tools and Files
 -- sections. Bench.lua: the test bench (frame timing, recent sorts, scrambles, the status line in the bag) and Testing;
--- it adds the Debug group to the settings window.
+-- it adds the Debug group to the settings window. SlotProbe.lua: the Slot probe, switched on in Tools.
 
 local ADDON, D = ...
 local ns = DisorderItemManager -- the Item Manager's namespace
@@ -22,7 +22,8 @@ D.Print = Print
 
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
--- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results). Until 2026-11-29 these lived in the Item Manager's own
+-- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results), slotProbe
+-- (the Slot probe's switch, mode and log: SlotProbe.lua), pauseAutoSort (Tools' Pause auto-sort). Until 2026-11-29 these lived in the Item Manager's own
 -- save; the first load moves them over (a debug-only step: players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
 	"onePerFrame" }
@@ -31,11 +32,12 @@ function D.DB()
 	return DisorderItemManagerDebugDB
 end
 
--- The test lanes in effect: what Debug > Tools set, or the players' numbers.
+-- The test lanes in effect, and whether auto-sort is paused: what Debug > Tools set, or the players' settings.
 local function ApplyTestSettings()
 	local db = D.DB()
 	ns.Sort.testLanes = type(db.swapLanes) == "table" and next(db.swapLanes) and db.swapLanes or nil
 	ns.Sort.testOnePerFrame = db.onePerFrame
+	ns.AutoSort.testPaused = db.pauseAutoSort or nil
 end
 
 local loader = CreateFrame("Frame")
@@ -381,6 +383,35 @@ local function BuildToolsPage(page)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
 	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
 		.. "after a /reload.", TooltipProbe, GAP_GROUP)
+	-- The Slot probe (SlotProbe.lua; 2026-12-11, for the redesign idea in the Item Manager's docs/REDESIGN.md).
+	page.slotProbe = CheckRow(page, place, GAP_GROUP, "Slot probe", function()
+		return D.SlotProbe ~= nil and D.SlotProbe.IsOn()
+	end, function(on)
+		if D.SlotProbe then
+			D.SlotProbe.SetOn(on)
+		end
+		Settings.Refresh()
+	end, "Lays the Combined Backpack's slots out again without moving any item, to try the bag that way: use, "
+		.. "drag, split, sell, mail, loot in combat. Logs each layout and anything the game blocked; saved after a "
+		.. "/reload.")
+	page.slotProbeOrder = CheckRow(page, place, GAP_HELP, "Slot probe in Disorder's order", function()
+		return D.SlotProbe ~= nil and D.SlotProbe.Mode() == "disorder"
+	end, function(on)
+		if D.SlotProbe then
+			D.SlotProbe.SetMode(on and "disorder" or "reverse")
+		end
+	end, "Each place shows the slot whose item goes there, as Items does. Off: the slots in reverse.")
+	page.pauseAutoSort = CheckRow(page, place, GAP_GROUP, "Pause auto-sort", function()
+		return D.DB().pauseAutoSort == true
+	end, function(on)
+		D.DB().pauseAutoSort = on or nil
+		ApplyTestSettings()
+		D.Trace("auto-sort", on and "paused" or "unpaused", "in Debug > Tools")
+		if not on then
+			ns.AutoSort.Resume() -- a sort to put the bags back in order
+		end
+	end, "Nothing sorts while it's on, so the bags stay as they are, scrambled or not; kept across a /reload. "
+		.. "Off: a sort follows.")
 	-- Swap lanes (user, 2026-11-27 / 28): how many of our swaps may wait for the game at once, for each kind of sort,
 	-- and whether each swap goes out in a frame of its own. For finding what the game takes; watch for red that stays.
 	place(Text(page, "GameFontNormal", "Swap lanes"), GAP_GROUP, 4)

@@ -8,3 +8,4 @@
 
 Debug.lua
 Bench.lua
+SlotProbe.lua

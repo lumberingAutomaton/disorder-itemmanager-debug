@@ -14,7 +14,7 @@ any of it, and none of it runs. It works on the Item Manager from outside, throu
 records (the sort trace, recent sorts, the bag scan, its own settings) is kept in its own save,
 `SavedVariables/Disorder_ItemManager_Debug.lua`, so a player's save never holds any of it. Its files:
 `Debug.lua` (the saved data, the trace, the test lanes, Tools and Files) and `Bench.lua` (frame
-timing, recent sorts, scrambles, the status line, Testing; it adds the Debug group).
+timing, recent sorts, scrambles, the status line, Testing; it adds the Debug group), and `SlotProbe.lua` (the Slot probe).
 
 **Checks.** The Item Manager's checks (`dev/` there) cover this addon too when this repo sits beside it: the globals
 check, the words check, the `.toc` check and the settings click-through, which installs this addon into a mocked
@@ -35,5 +35,11 @@ window.
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`, `Tooltip probe` (every item's tooltip read
   both ways, C_TooltipInfo and a hidden tooltip, timed, with the lines; again at 2 and 10 seconds, with each item's
   use spell and whether its "Use:" line has loaded; in `tooltipProbe` after a /reload).
+- **Slot probe** (in Tools, a switch kept across a /reload): the Combined Backpack's slots laid out again after
+  Blizzard does, no item moved (for the Item Manager's `docs/REDESIGN.md`): in reverse, or with `Slot probe in
+  Disorder's order` where Items shows each item. Logs
+  each layout and what called it, a button moved by something else, and every action the game blocked or forbade
+  (also said in chat); in `slotProbe` after a /reload. `Pause auto-sort`: nothing sorts while it's on, so a
+  scramble stays scrambled; kept across a /reload.
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
   loaded or missing. A missing file means the install is incomplete.

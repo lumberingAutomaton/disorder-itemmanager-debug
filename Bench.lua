@@ -184,7 +184,7 @@ Bench.ScrambleTargets = ScrambleTargets
 -- How a run reads ------------------------------------------------------------------------------
 
 local function RunLabel(run)
-	return run.kind == "auto" and "Auto" or "Scramble"
+	return run.kind == "auto" and "Auto" or run.kind == "merge" and "Merge" or "Scramble"
 end
 
 -- The swap lanes a sort ran with: each kind of sort it was, in turn, with its lanes ("auto 2, hurry 6"; one
@@ -354,7 +354,7 @@ local function BuildTestingPage(page)
 	page.refreshers = {}
 	local place = Flow(page)
 	place(HelpText(page, "Scramble the bags with a seed. The bag still shows them in order; to sort the real bags "
-		.. "again, turn Auto-sort on in Tools, then close this window and the bags. The same seed on the same sorted "
+		.. "again, turn Full sort on in Tools, then close this window and the bags. The same seed on the same sorted "
 		.. "bags makes the same mess. Drift is the everyday case."), 0, 4, true)
 
 	local modeButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")

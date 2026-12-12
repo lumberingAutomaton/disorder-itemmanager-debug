@@ -38,7 +38,8 @@ window.
 - **Bag view log** (always on): each time the Item Manager's bag view lays the Combined Backpack out, how many
   buttons, its time and what called it; a button moved by something else; every action the game blocked or forbade
   (also said in chat). In `bagViewLog` after a /reload.
-- **Auto-sort** (in Tools, kept across a /reload): off on the managed-slots branch, where the bags are shown in order
-  and nothing moves; on, the old sorting, to put the real bags in order after a scramble.
+- **Full sort** (in Tools, kept across a /reload): off on the managed-slots branch, where auto-sort only merges
+  stacks and the bags are shown in order; on, auto-sort does the old full sort, to put the real bags in order after
+  a scramble.
 - **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
   loaded or missing. A missing file means the install is incomplete.

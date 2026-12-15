@@ -9,3 +9,4 @@
 Debug.lua
 Bench.lua
 BagViewLog.lua
+LiveProbe.lua

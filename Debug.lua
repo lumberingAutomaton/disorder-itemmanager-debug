@@ -384,6 +384,12 @@ local function BuildToolsPage(page)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
 	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
 		.. "after a /reload.", TooltipProbe, GAP_GROUP)
+	-- The live probe (LiveProbe.lua): the bag customizer's step 1.
+	page.shift = Tool("Shift the bag", "With your bags open: 3 seconds later the bag shifts one place, 3 more and it's "
+		.. "laid out again. Point at an item first, or hold one. Logged.", function() D.LiveProbe.Shift() end,
+		GAP_GROUP)
+	page.dropTarget = Tool("Drop target", "Shows or hides a box beside the bag: drop an item from the bag on it. "
+		.. "Logged.", function() D.LiveProbe.ToggleTarget() end, GAP_GROUP)
 	-- Swap lanes (user, 2026-11-27 / 28): how many of our swaps may wait for the game at once, for each kind of sort,
 	-- and whether each swap goes out in a frame of its own. For finding what the game takes; watch for red that stays.
 	place(Text(page, "GameFontNormal", "Swap lanes"), GAP_GROUP, 4)

@@ -14,7 +14,8 @@ any of it, and none of it runs. It works on the Item Manager from outside, throu
 records (the sort trace, recent sorts, the bag scan, its own settings) is kept in its own save,
 `SavedVariables/Disorder_ItemManager_Debug.lua`, so a player's save never holds any of it. Its files:
 `Debug.lua` (the saved data, the trace, the test lanes, Tools and Files) and `Bench.lua` (frame
-timing, recent sorts, scrambles, the status line, Testing; it adds the Debug group), and `BagViewLog.lua` (the bag view's log).
+timing, recent sorts, scrambles, the status line, Testing; it adds the Debug group), `BagViewLog.lua` (the bag view's log)
+and `LiveProbe.lua` (the live probe).
 
 **Checks.** The Item Manager's checks (`dev/` there) cover this addon too when this repo sits beside it: the globals
 check, the words check, the `.toc` check and the settings click-through, which installs this addon into a mocked
@@ -36,6 +37,12 @@ window.
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`, `Tooltip probe` (every item's tooltip read
   both ways, C_TooltipInfo and a hidden tooltip, timed, with the lines; again at 2 and 10 seconds, with each item's
   use spell and whether its "Use:" line has loaded; in `tooltipProbe` after a /reload).
+- **Live probe** (in Tools, 2026-12-15: the bag customizer's first step): `Shift the bag`, with your bags open: 3
+  seconds later every button moves one place along, 3 more and the Item Manager lays the bag out again in its order;
+  point at an item first, or hold one. Before and after each: what the pointer is on, the tooltip's owner and item,
+  what's on the cursor, at once, a frame later and 0.2 s later. `Drop target`: a box beside the bag; drop an item from
+  the bag on it: what the cursor held, the cursor cleared so the item goes back, and the slots still locked 0.2 s
+  later. Both in the bag view log and in chat.
 - **Bag view log** (always on): each time the Item Manager's bag view lays the Combined Backpack out, how many
   buttons, its time and what called it; a button moved by something else; every action the game blocked or forbade
   (also said in chat). In `bagViewLog` after a /reload.

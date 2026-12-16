@@ -23,7 +23,7 @@ D.Print = Print
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
 -- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results),
--- customRereads (Custom re-reads), bagViewLog (BagViewLog.lua). autoSort, slotProbe, pauseAutoSort and fullSort, from earlier switches, are cleared at load.
+-- customRereads (Custom re-reads), corner (Corners), bagViewLog (BagViewLog.lua). autoSort, slotProbe, pauseAutoSort and fullSort, from earlier switches, are cleared at load.
 -- Until 2026-11-29 these lived in the Item Manager's own save; the first load moves them over (a debug-only step:
 -- players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
@@ -38,6 +38,9 @@ local function ApplyTestSettings()
 	local db = D.DB()
 	ns.Sort.testLanes = type(db.swapLanes) == "table" and next(db.swapLanes) and db.swapLanes or nil
 	ns.Sort.testOnePerFrame = db.onePerFrame
+	if db.corner and ns.Borders.SetCorner then
+		ns.Borders.SetCorner(db.corner)
+	end
 end
 
 local loader = CreateFrame("Frame")
@@ -377,6 +380,24 @@ local function CustomRereads()
 end
 D.CustomRereads = CustomRereads
 
+-- Corners (2026-12-16): the borders' outer corners, cut, square or at 45 degrees (Borders.CORNERS), to compare in
+-- game. Each click the next; the open bag and panel redrawn; kept in DisorderItemManagerDebugDB.corner.
+local function NextCorner()
+	local B, list = ns.Borders, ns.Borders.CORNERS
+	local now, next = B.Corner(), list[1]
+	for i, c in ipairs(list) do
+		if c == now then
+			next = list[i % #list + 1]
+		end
+	end
+	B.SetCorner(next)
+	D.DB().corner = next
+	ns.BagView.RefreshBorders()
+	ns.BagPanel.Refresh()
+	Print("corners: " .. next .. ".")
+end
+D.NextCorner = NextCorner
+
 -- The names Debug > Tools gives the kinds of sort that have their own swap lanes (Sort.LANE_KINDS).
 local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort" }
 
@@ -412,6 +433,8 @@ local function BuildToolsPage(page)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
 	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
 		.. "after a /reload.", TooltipProbe, GAP_GROUP)
+	page.corners = Tool("Corners", "Each click: the next way to finish the borders' corners, cut, square, or at 45 "
+		.. "degrees two or three pixels in. Your bag shows it at once; it says which in chat.", NextCorner, GAP_GROUP)
 	page.rereads = Tool("Custom re-reads", "Reads every kept tooltip again and lists the ones that read differently "
 		.. "since login: a short first read is why a Custom would miss an item until a /reload.", CustomRereads,
 		GAP_GROUP)

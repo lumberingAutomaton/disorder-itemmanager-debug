@@ -36,7 +36,9 @@ window.
   item's class, subclass, quality, flags and place in chat, saved for `dev/sim.lua` after a `/reload`),
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`, `Tooltip probe` (every item's tooltip read
   both ways, C_TooltipInfo and a hidden tooltip, timed, with the lines; again at 2 and 10 seconds, with each item's
-  use spell and whether its "Use:" line has loaded; in `tooltipProbe` after a /reload).
+  use spell and whether its "Use:" line has loaded; in `tooltipProbe` after a /reload), `Custom re-reads` (every
+  tooltip a Custom has read, read again; lists each one that read differently since login, the lines gained and
+  lost; in `customRereads` after a /reload).
 - **Live probe** (in Tools, 2026-12-15: the bag customizer's first step): `Shift the bag`, with your bags open: 3
   seconds later every button moves one place along, 3 more and the Item Manager lays the bag out again in its order;
   point at an item first, or hold one. Before and after each: what the pointer is on, the tooltip's owner and item,

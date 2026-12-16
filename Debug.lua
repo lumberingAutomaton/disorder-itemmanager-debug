@@ -22,8 +22,8 @@ D.Print = Print
 
 -- Saved data ------------------------------------------------------------------------------------
 -- DisorderItemManagerDebugDB: sortTrace, benchHistory, lastScan (for dev/sim.lua), benchMode, benchSeed,
--- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results), bagViewLog
--- (BagViewLog.lua). autoSort, slotProbe, pauseAutoSort and fullSort, from earlier switches, are cleared at load.
+-- benchStatusText, swapLanes ({ kind = n }), onePerFrame, tooltipProbe (the Tooltip probe's last results),
+-- customRereads (Custom re-reads), bagViewLog (BagViewLog.lua). autoSort, slotProbe, pauseAutoSort and fullSort, from earlier switches, are cleared at load.
 -- Until 2026-11-29 these lived in the Item Manager's own save; the first load moves them over (a debug-only step:
 -- players never had them).
 local MOVED = { "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText", "swapLanes",
@@ -349,6 +349,34 @@ local function TooltipProbe()
 end
 D.TooltipProbe = TooltipProbe
 
+-- Custom re-reads (2026-12-16): a Custom missed "This Item Begins a Quest" until a /reload. The Item Manager now reads
+-- every kept tooltip again when the bag panel or the Custom editor opens, and notes any that read differently
+-- (Custom.changes). This reads them again now and lists every change noted since login: the lines the first read
+-- lacked, and any it had that are gone. Saved to DisorderItemManagerDebugDB.customRereads for after a /reload.
+local function CustomRereads()
+	local C = ns.Custom
+	local n = C.ReadAgain()
+	local function Diff(from, to)
+		local have, out = {}, {}
+		for _, l in ipairs(from) do have[l] = true end
+		for _, l in ipairs(to) do
+			if not have[l] then out[#out + 1] = l end
+		end
+		return out
+	end
+	local saved = {}
+	for _, c in ipairs(C.changes) do
+		local gained, lost = Diff(c.was.lines, c.now.lines), Diff(c.now.lines, c.was.lines)
+		print(("  %s, item %d: gained %s; lost %s"):format(c.now.name, c.itemID,
+			#gained > 0 and table.concat(gained, " / ") or "nothing", #lost > 0 and table.concat(lost, " / ") or "nothing"))
+		saved[#saved + 1] = { itemID = c.itemID, name = c.now.name, gained = gained, lost = lost }
+	end
+	D.DB().customRereads = saved
+	Print(("custom re-reads: %d changed just now; %d noted since login.%s"):format(n, #C.changes,
+		#C.changes > 0 and " /reload to write them to disk." or ""))
+end
+D.CustomRereads = CustomRereads
+
 -- The names Debug > Tools gives the kinds of sort that have their own swap lanes (Sort.LANE_KINDS).
 local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort" }
 
@@ -384,6 +412,9 @@ local function BuildToolsPage(page)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
 	page.probe = Tool("Tooltip probe", "Reads every item's tooltip both ways and times it, for Custom rules; saved "
 		.. "after a /reload.", TooltipProbe, GAP_GROUP)
+	page.rereads = Tool("Custom re-reads", "Reads every kept tooltip again and lists the ones that read differently "
+		.. "since login: a short first read is why a Custom would miss an item until a /reload.", CustomRereads,
+		GAP_GROUP)
 	-- The live probe (LiveProbe.lua): the bag customizer's step 1.
 	page.shift = Tool("Shift the bag", "With your bags open: 3 seconds later the bag shifts one place, 3 more and it's "
 		.. "laid out again. Point at an item first, or hold one. Logged.", function() D.LiveProbe.Shift() end,

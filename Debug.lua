@@ -92,8 +92,8 @@ local function Scan()
 	for _, s in ipairs(slots) do
 		local item = s.item
 		if item then
-			item.place = ns.Rules.Resolve(item)
-			local levels, winner = ns.Rules.Explain(item)
+			item.place = ns.Place.Resolve(item)
+			local levels, winner = ns.Place.Explain(item)
 			item.placeFrom = levels[winner].label
 			rows[#rows + 1] = item
 			print(("  %d/%d %s x%d | %s #%d > %s #%d | q%s%s%s | place %s from %s"):format(

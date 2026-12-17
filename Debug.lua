@@ -13,7 +13,7 @@
 local ADDON, D = ...
 local ns = DisorderItemManager -- the Item Manager's namespace
 D.ns = ns
-local UI = ns.Settings.UI
+local UI = ns.UI
 local Flow, Text, HelpText, NewBox = UI.Flow, UI.Text, UI.HelpText, UI.NewBox
 local GAP_HELP, GAP_GROUP = UI.GAP_HELP, UI.GAP_GROUP
 

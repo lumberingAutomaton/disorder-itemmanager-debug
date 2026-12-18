@@ -13,9 +13,25 @@
 local ADDON, D = ...
 local ns = DisorderItemManager -- the Item Manager's namespace
 D.ns = ns
-local UI = ns.UI
-local Flow, Text, HelpText, NewBox = UI.Flow, UI.Text, UI.HelpText, UI.NewBox
-local GAP_HELP, GAP_GROUP = UI.GAP_HELP, UI.GAP_GROUP
+local Pages = ns.Pages
+local Flow, Text, HelpText = Pages.Flow, Pages.Text, Pages.HelpText
+local GAP_HELP, GAP_GROUP = Pages.GAP_HELP, Pages.GAP_GROUP
+
+-- A number box: Escape puts back what it showed.
+local function NewBox(parent, width)
+	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+	box:SetSize(width or 54, 20)
+	box:SetAutoFocus(false)
+	box:SetMaxLetters(10)
+	box:SetScript("OnEditFocusGained", function(self)
+		self.startText = self:GetText()
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		self:SetText(self.startText or self:GetText()) -- cancel: put back what it showed
+		self:ClearFocus()
+	end)
+	return box
+end
 
 local function Print(msg)
 	ns.Print(msg)

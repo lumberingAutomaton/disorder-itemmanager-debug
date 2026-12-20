@@ -1,95 +1,65 @@
--- Reads the sort trace (the debug addon's, in the saved settings) for picking swap lanes (user, 2026-11-27 / 28).
--- Two parts:
--- 1. Every sort in the trace, in order (the full picture: what ran back to back), with the kinds of sort it was and
---    their lanes, its swaps per second, the most swaps sent in one frame, its frame cost and any drops.
--- 2. A summary per setting (kind of sort, lanes, one per frame or not): sorts, swaps, swaps per second, the game's
---    answer time, the most sent in one frame, the frame cost, drops and skipped locked slots.
--- Drops are swaps the game never answered (their items stay locked until a restart: the red that stays).
--- Usage: lua dev/trace_report.lua <WTF/Account/<account>/SavedVariables/Disorder_ItemManager_Debug.lua> [sorts to list]
--- (the debug addon's save; given the Item Manager's own, it reads the one beside it, and falls back to a trace saved
--- in the Item Manager's before 2026-11-29).
-local path = assert(arg[1], "usage: lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager_Debug.lua> [sorts]")
+-- Reads the sort trace (DisorderItemManagerDebugDB.sortTrace, in the debug addon's save): what the Item Manager's move
+-- engine (Bags/Sort.lua) did in each run, a merge or a scramble.
+-- Three parts:
+-- 1. Every run in the trace, in order: its kind, paced or full speed (and whether it hurried), moves, rounds, seconds,
+--    moves per second, the game's median answer time, moves the game never answered, slots it planned around, and how
+--    it ended when it didn't finish.
+-- 2. A summary per kind and pacing.
+-- 3. How many of the bag panel's lines ("bag:", menu actions) the trace also holds; listed with "panel".
+-- Usage: lua dev/trace_report.lua <WTF/Account/<account>/SavedVariables/Disorder_ItemManager_Debug.lua> [runs | panel]
+--   runs: how many of the newest runs to list (40).
+local USAGE = "usage: lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager_Debug.lua> [runs | panel]"
+local path = assert(arg[1], USAGE)
+local showPanel = arg[2] == "panel"
 local listCount = tonumber(arg[2]) or 40
-local mainPath = path:gsub("_Debug%.lua$", ".lua")
-for _, p in ipairs({ mainPath, (mainPath:gsub("%.lua$", "_Debug.lua")) }) do
-	local f = io.open(p)
-	if f then f:close() dofile(p) end
-end
-local trace = (DisorderItemManagerDebugDB or {}).sortTrace or (DisorderItemManagerDB or {}).sortTrace or {}
+dofile(path)
+local trace = (DisorderItemManagerDebugDB or {}).sortTrace or {}
 
-local sorts, byStart = {}, {}
-local cur, seg
-
--- A setting a sort ran under, from its start or a "lanes" line.
-local function Open(kind, lanes, perFrame, t)
-	if seg and seg.moves == 0 and seg.t0 == t then
-		seg.kind, seg.lanes, seg.perFrame = kind, lanes, perFrame -- the start line's guess, corrected
-		seg.old = nil
-		return
-	end
-	if seg then
-		seg.t1 = t
-	end
-	seg = { kind = kind, lanes = lanes, perFrame = perFrame, t0 = t, moves = 0, answers = {}, mostInFrame = 1,
-		drops = 0, skipped = 0, sameTime = 0, mostSameTime = 0 }
-	cur.segs[#cur.segs + 1] = seg
-end
+local runs, panel = {}, {}
+local cur
 
 for _, line in ipairs(trace) do
 	local t, what, rest = line:match("^([%d.]+) (%S+) ?(.*)$")
 	local tn = tonumber(t)
-	if what == "start" then
-		local kind = rest:match("^(%S+)") or "?"
-		cur = { t0 = tn, start = t, segs = {}, drops = 0 }
-		seg = nil
-		sorts[#sorts + 1] = cur
-		byStart[t] = cur
-		Open(kind, tonumber(rest:match("lanes (%d+)")) or 1, false, tn) -- traces before 2026-11-28 end here
-		seg.old = true -- until a "lanes" line says otherwise: no "sent N in one frame" lines either
-	elseif cur and what == "lanes" then
-		local kind, lanes, per = rest:match("^(%S+) (%d+) per%-frame (%S+)")
-		if kind then
-			Open(kind, tonumber(lanes), per == "one", tn)
-		end
+	if not what then
+		-- not a trace line
+	elseif what == "bag:" then
+		panel[#panel + 1] = line
+	elseif what == "start" then
+		local kind, pacing = rest:match("^(%S+) (.*)$")
+		cur = { t0 = tn, kind = kind or rest, paced = pacing == "paced", moves = 0, rounds = 0, answers = {},
+			drops = 0, stuck = 0, ignored = 0, unmatched = 0, skipped = 0, replans = 0 }
+		runs[#runs + 1] = cur
+	elseif cur and what == "round" then
+		cur.rounds = cur.rounds + 1
 	elseif cur and what == "move" then
-		seg.moves = seg.moves + 1
-		-- Traces before 2026-11-28 don't say how many swaps a frame sent; moves with the same timestamp (10 ms) are
-		-- the closest guess.
-		seg.sameTime = t == seg.lastMoveT and seg.sameTime + 1 or 1
-		seg.lastMoveT = t
-		seg.mostSameTime = math.max(seg.mostSameTime, seg.sameTime)
-	elseif cur and what == "sent" then
-		seg.mostInFrame = math.max(seg.mostInFrame, tonumber(rest:match("^(%d+)")) or 1)
+		cur.moves = cur.moves + 1
+	elseif cur and what == "hurried:" then
+		cur.hurried = true
 	elseif cur and what == "landed" then
 		for ms in (rest:match("ms (.*)$") or ""):gmatch("%d+") do
-			seg.answers[#seg.answers + 1] = tonumber(ms)
+			cur.answers[#cur.answers + 1] = tonumber(ms)
 		end
 	elseif cur and what == "not" and rest:match("^landed") then
-		local n = tonumber(rest:match("s: (%d+) swaps")) or 1
-		seg.drops = seg.drops + n
-		cur.drops = cur.drops + n
-	elseif cur and what == "gave" and rest:match("^up on swap: stuck") then
-		seg.stuck = (seg.stuck or 0) + 1
-		cur.stuck = (cur.stuck or 0) + 1
-	elseif cur and what == "skipping" then
-		seg.skipped = seg.skipped + 1
-	elseif cur and what == "stop" then
-		seg.t1 = tn
-		cur.t1, cur.ok = tn, rest:match("^ok") ~= nil
-		cur, seg = nil, nil
-	elseif what == "cost" then
-		local started = rest:match("started (%S+)")
-		local s = started and byStart[started]
-		if s then
-			s.worstMs = tonumber(rest:match("worst%-frame%-ms (%d+)"))
-			s.normalMs = tonumber(rest:match("normal%-ms (%d+)"))
-			s.drop = tonumber(rest:match("worst%-second%-drop (%d+)"))
+		cur.drops = cur.drops + (tonumber(rest:match("s: (%d+) moves")) or 1)
+	elseif cur and what == "gave" then
+		local verdict = rest:match("^up on swap: (%S+)")
+		if verdict and cur[verdict] then
+			cur[verdict] = cur[verdict] + 1
 		end
+	elseif cur and what == "skipping" then
+		cur.skipped = cur.skipped + 1
+	elseif cur and what == "locked" then
+		cur.replans = cur.replans + 1
+	elseif cur and what == "stop" then
+		cur.t1, cur.ok = tn, rest:match("^ok") ~= nil
+		cur.message = rest:gsub("^not ok ?", ""):gsub("^ok ?", "")
+		cur = nil
 	end
 end
 
-local function Key(g)
-	return ("%s %d%s"):format(g.kind, g.lanes, g.perFrame and " 1/frame" or "")
+local function Pacing(r)
+	return r.paced and (r.hurried and "paced>hurried" or "paced") or "full speed"
 end
 
 local function Median(list)
@@ -108,99 +78,84 @@ local function Num(v, fmt)
 	return v and fmt:format(v) or "-"
 end
 
--- 1. Every sort, in order.
-print(("%d trace lines, %d sorts"):format(#trace, #sorts))
+-- 1. Every run, in order. Runs that moved nothing (a merge finding no partial stacks) are counted, not listed.
+print(("%d trace lines, %d runs"):format(#trace, #runs))
 print()
-print(("%-9s %-30s %6s %6s %8s %9s %10s %10s %6s"):format("started", "kind and lanes", "swaps", "secs", "swaps/s",
-	"most/frm", "worst ms", "drop %", "drops"))
--- Sorts that moved nothing (an auto-sort finding the bags already sorted) are left out of the list.
-local function Moves(s)
-	local n = 0
-	for _, g in ipairs(s.segs) do
-		n = n + g.moves
-	end
-	return n
-end
-local listed, empty = {}, 0
-for _, s in ipairs(sorts) do
-	if s.t1 and Moves(s) > 0 then
-		listed[#listed + 1] = s
-	elseif s.t1 then
+print(("%-9s %-9s %-14s %6s %6s %6s %7s %9s %6s %7s  %s"):format("started", "kind", "pacing", "moves", "rounds", "secs",
+	"moves/s", "answer ms", "drops", "skipped", "ended"))
+local listed, empty, running = {}, 0, 0
+for _, r in ipairs(runs) do
+	if not r.t1 then
+		running = running + 1
+	elseif r.moves > 0 then
+		listed[#listed + 1] = r
+	else
 		empty = empty + 1
 	end
 end
 for i = math.max(1, #listed - listCount + 1), #listed do
-	local s = listed[i]
-	do
-		local moves, path, most, guessed = 0, {}, 1, false
-		for _, g in ipairs(s.segs) do
-			moves = moves + g.moves
-			path[#path + 1] = Key(g)
-			most = math.max(most, g.old and g.mostSameTime or g.mostInFrame)
-			guessed = guessed or g.old
+	local r = listed[i]
+	local secs = r.t1 - r.t0
+	local verdicts = {}
+	for _, v in ipairs({ "stuck", "ignored", "unmatched" }) do
+		if r[v] > 0 then
+			verdicts[#verdicts + 1] = r[v] .. " " .. v
 		end
-		local secs = s.t1 - s.t0
-		print(("%-9.2f %-30s %6d %6.1f %8.1f %9s %10s %10s %6d%s"):format(s.t0, table.concat(path, " > "), moves, secs,
-			secs > 0 and moves / secs or 0, (guessed and "~" or "") .. most, Num(s.worstMs, "%d") .. (s.normalMs and ("/" .. s.normalMs) or ""),
-			Num(s.drop, "-%d%%"), s.drops, (s.stuck and ("  " .. s.stuck .. " stuck") or "")
-			.. (s.ok and "" or "  not finished")))
 	end
+	print(("%-9.2f %-9s %-14s %6d %6d %6.1f %7.1f %9s %6s %7d  %s"):format(r.t0, r.kind, Pacing(r), r.moves, r.rounds,
+		secs, secs > 0 and r.moves / secs or 0, Num(Median(r.answers), "%d"),
+		r.drops .. (#verdicts > 0 and (" (" .. table.concat(verdicts, ", ") .. ")") or ""), r.skipped,
+		r.ok and "finished" or r.message))
 end
-print(("%d more sorts moved nothing. worst ms: the sort's worst frame / a normal frame before it. drop %%: its "
-	.. "worst second's frame rate drop."):format(empty))
+print(("%d more runs moved nothing.%s"):format(empty,
+	running > 0 and (" %d had no end in the trace (a /reload mid-run, or still running)."):format(running) or ""))
 
--- 2. Per setting. A sort's frame cost counts for the setting it made most of its swaps under.
+-- 2. Per kind and pacing.
 local groups, order = {}, {}
-for _, s in ipairs(sorts) do
-	if s.t1 then
-		local main
-		for _, g in ipairs(s.segs) do
-			local k = Key(g)
-			local G = groups[k]
-			if not G then
-				G = { key = k, sorts = 0, swaps = 0, secs = 0, answers = {}, most = 1, drops = 0, stuck = 0, skipped = 0,
-					worst = {},
-					dropPct = {} }
-				groups[k] = G
-				order[#order + 1] = k
-			end
-			G.sorts = G.sorts + (g.moves > 0 and 1 or 0)
-			G.swaps = G.swaps + g.moves
-			G.secs = G.secs + ((g.t1 or s.t1) - g.t0)
-			G.most = math.max(G.most, g.old and g.mostSameTime or g.mostInFrame)
-			G.guessed = G.guessed or g.old
-			G.drops = G.drops + g.drops
-			G.stuck = G.stuck + (g.stuck or 0)
-			G.skipped = G.skipped + g.skipped
-			for _, a in ipairs(g.answers) do
-				G.answers[#G.answers + 1] = a
-			end
-			if not main or g.moves > main.moves then
-				main = { moves = g.moves, G = G }
-			end
+for _, r in ipairs(runs) do
+	if r.t1 and r.moves > 0 then
+		local k = r.kind .. " " .. Pacing(r)
+		local G = groups[k]
+		if not G then
+			G = { runs = 0, moves = 0, secs = 0, answers = {}, drops = 0, stuck = 0, ignored = 0, skipped = 0,
+				replans = 0, unfinished = 0 }
+			groups[k] = G
+			order[#order + 1] = k
 		end
-		if main and s.worstMs then
-			main.G.worst[#main.G.worst + 1] = s.worstMs
-			main.G.dropPct[#main.G.dropPct + 1] = s.drop or 0
+		G.runs = G.runs + 1
+		G.moves = G.moves + r.moves
+		G.secs = G.secs + (r.t1 - r.t0)
+		G.drops, G.stuck, G.ignored = G.drops + r.drops, G.stuck + r.stuck, G.ignored + r.ignored
+		G.skipped, G.replans = G.skipped + r.skipped, G.replans + r.replans
+		G.unfinished = G.unfinished + (r.ok and 0 or 1)
+		for _, a in ipairs(r.answers) do
+			G.answers[#G.answers + 1] = a
 		end
 	end
 end
 table.sort(order)
 print()
-print(("%-34s %5s %6s %7s %9s %8s %8s %7s %6s %6s %7s"):format("setting", "sorts", "swaps", "swaps/s", "answer ms",
-	"most/frm", "worst ms", "drop %", "drops", "stuck", "skipped"))
+print(("%-26s %5s %6s %7s %9s %6s %6s %7s %7s %7s %10s"):format("kind and pacing", "runs", "moves", "moves/s",
+	"answer ms", "drops", "stuck", "ignored", "skipped", "replans", "unfinished"))
 for _, k in ipairs(order) do
 	local G = groups[k]
-	print(("%-34s %5d %6d %7.1f %9s %8s %8s %7s %6d %6s %7d"):format(k, G.sorts, G.swaps,
-		G.secs > 0 and G.swaps / G.secs or 0, Num(Median(G.answers), "%d"), (G.guessed and "~" or "") .. G.most,
-		Num(Median(G.worst), "%d"), Num(Median(G.dropPct), "-%d%%"), G.drops, G.stuck .. (G.guessed and "+?" or ""),
-		G.skipped))
+	print(("%-26s %5d %6d %7.1f %9s %6d %6d %7d %7d %7d %10d"):format(k, G.runs, G.moves,
+		G.secs > 0 and G.moves / G.secs or 0, Num(Median(G.answers), "%d"), G.drops, G.stuck, G.ignored, G.skipped,
+		G.replans, G.unfinished))
 end
-print("answer ms, worst ms and drop %: medians. most/frm: the most swaps sent in one frame; ~ marks a guess from")
-print("moves sharing a timestamp, for traces from before 2026-11-28.")
-print("Kinds: auto = auto-sort, bags closed; hurry = auto-sort finishing, bags open, or a scramble;")
-print("edit, button = Ordering edits and the sort button, in traces from before the redesign. 1/frame = one swap sent per frame.")
-print("stuck: +? where part of the trace is from before 2026-11-28.")
-print("drops: swaps not seen landing within 2 s. Since 2026-11-28 the trace says which were stuck (slots still")
-print("locked: the red that stays, until a restart) and which went through but not as expected (unmatched).")
-print("skipped: locked slots sorts went around (stuck items, items in use, or a vendor holding them).")
+print("answer ms: the median time from a move sent to the game showing it landed.")
+print("drops: moves not seen landing within 2 s; of those, stuck = slots still locked, ignored = the game never")
+print("carried it out (as at a battleground's end), unmatched = it went through, but not as expected.")
+print("skipped: locked slots planned around (items in use, stuck items, a vendor holding them).")
+print("replans: rounds cut short because a slot locked after planning.")
+print("paced>hurried: a paced merge that finished at full speed because the bags opened.")
+
+-- 3. The bag panel's lines.
+print()
+if showPanel then
+	for _, line in ipairs(panel) do
+		print(line)
+	end
+else
+	print(("%d bag panel lines (menu actions); list them with: lua dev/trace_report.lua <save> panel"):format(#panel))
+end
